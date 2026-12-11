@@ -14,12 +14,12 @@ log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1"
 }
 
-GENERATION_STATUS_UPDATE_URL="${GLOBAL_CLASSIFIER_RESQL}/update-data-generation-status"
+GENERATION_STATUS_UPDATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/db/update-data-generation-status"
 REMOVE_AGENCIES_SCRIPT="/app/src/s3_dataset_processor/remove_agencies_from_dataset.py"
 
 # Marks the new version failed, so it doesn't block generation until the stuck check
 mark_version_failed() {
-  curl -s -X POST "$GENERATION_STATUS_UPDATE_URL" \
+  curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$GENERATION_STATUS_UPDATE_URL" \
     -H "Content-Type: application/json" \
     -d "{\"datasetId\": \"$datasetId\", \"generationStatus\": \"Generation_Failed\"}" > /dev/null
   log "Dataset version $datasetId set to Generation_Failed"

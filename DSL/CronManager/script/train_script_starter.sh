@@ -4,16 +4,19 @@ source /app/scripts/load_constants.sh
 
 # API Endpoints
 
-CHECK_JOB_STATUS_IN_PROGRESS_SQL="${GLOBAL_CLASSIFIER_RESQL}/get-training-job-status-in-progress"
-GET_FIRST_COME_TRAINING_JOB_SQL="${GLOBAL_CLASSIFIER_RESQL}/get-queued-training-job"
-GET_DATA_MODEL_BY_MODEL_ID_SQL="${GLOBAL_CLASSIFIER_RESQL}/get-data-model-info-by-given-model-id"
-UPDATE_JOB_STATUS="${GLOBAL_CLASSIFIER_RESQL}/update-training-job-status"
+# Database queries go through Ruuter private (internal/db/<query>), which wraps results as {"response": ...}.
+# unwrap gives back the query's own answer, so the checks below see the same text as before.
+CHECK_JOB_STATUS_IN_PROGRESS_SQL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/db/get-training-job-status-in-progress"
+GET_FIRST_COME_TRAINING_JOB_SQL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/db/get-queued-training-job"
+GET_DATA_MODEL_BY_MODEL_ID_SQL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/db/get-data-model-info-by-given-model-id"
+UPDATE_JOB_STATUS="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/db/update-training-job-status"
+unwrap() { sed -E 's/^\{"response":(.*)\}$/\1/'; }
 
 echo "[START] Training script starter"
 
 # Check if training is in progress
 echo "[CHECK] Checking if training is in progress..."
-response_job_status_in_progres=$(curl -s -X POST "$CHECK_JOB_STATUS_IN_PROGRESS_SQL")
+response_job_status_in_progres=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$CHECK_JOB_STATUS_IN_PROGRESS_SQL" -H "Content-Type: application/json" -d '{}' | unwrap)
 echo "[DEBUG] Training status response: '$response_job_status_in_progres'"
 
 if [ $? -ne 0 ] || [ -z "$response_job_status_in_progres" ]; then
@@ -29,7 +32,7 @@ fi
 echo "[AVAILABLE] No training in progress."
 # Get first queued training job
 echo "[QUEUE] Getting first queued training job..."
-response_first_come_training_job=$(curl -s -X POST "$GET_FIRST_COME_TRAINING_JOB_SQL")
+response_first_come_training_job=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$GET_FIRST_COME_TRAINING_JOB_SQL" -H "Content-Type: application/json" -d '{}' | unwrap)
 echo "[DEBUG] First queued job response: '$response_first_come_training_job'"
 # Handle empty response (no queued jobs) - this is normal, not an error
 if [ -z "$response_first_come_training_job" ]; then
@@ -81,15 +84,15 @@ echo "[VERSION] Minor Version: $minor_version"
 echo "[VERSION] Latest: $latest"
 echo "[ENVIRONMENT] Deployment Environment: $deployment_environment"
 
-response_update_job_status=$(curl -s -X POST "$UPDATE_JOB_STATUS" \
+response_update_job_status=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$UPDATE_JOB_STATUS" \
     -H "Content-Type: application/json" \
-    -d "{\"jobId\": $job_id, \"jobStatus\": \"training-in-progress\"}")
+    -d "{\"jobId\": $job_id, \"jobStatus\": \"training-in-progress\"}" | unwrap)
 echo "[DEBUG] Update job status response: '$response_update_job_status'"
 
 # Create training progress session
 echo "[SESSION] Creating training progress session..."
-CREATE_PROGRESS_SESSION_ENDPOINT="${GLOBAL_CLASSIFIER_RUUTER_PUBLIC}/datamodels/progress/create"
-response_create_session=$(curl -s -X POST "$CREATE_PROGRESS_SESSION_ENDPOINT" \
+CREATE_PROGRESS_SESSION_ENDPOINT="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/datamodels/progress/create"
+response_create_session=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$CREATE_PROGRESS_SESSION_ENDPOINT" \
     -H "Content-Type: application/json" \
     -d "{
         \"modelId\": $model_id,
@@ -126,8 +129,8 @@ fi
 
 # Update initial training progress
 echo "[PROGRESS] Updating initial training progress..."
-UPDATE_PROGRESS_SESSION_ENDPOINT="${GLOBAL_CLASSIFIER_RUUTER_PUBLIC}/datamodels/progress/update"
-response_update_progress=$(curl -s -X POST "$UPDATE_PROGRESS_SESSION_ENDPOINT" \
+UPDATE_PROGRESS_SESSION_ENDPOINT="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/datamodels/progress/update"
+response_update_progress=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$UPDATE_PROGRESS_SESSION_ENDPOINT" \
     -H "Content-Type: application/json" \
     -d "{
         \"sessionId\": $session_id,
@@ -147,9 +150,9 @@ else
 fi
 
 # Get dataset ID
-response_get_dataset_id=$(curl -s -X POST "$GET_DATA_MODEL_BY_MODEL_ID_SQL" \
+response_get_dataset_id=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$GET_DATA_MODEL_BY_MODEL_ID_SQL" \
     -H "Content-Type: application/json" \
-    -d "{\"model_id\": $model_id}")
+    -d "{\"model_id\": $model_id}" | unwrap)
 echo "[DEBUG] Dataset ID response: '$response_get_dataset_id'"
 
 # Handle empty response
@@ -355,29 +358,29 @@ if [ $training_exit_code -eq 0 ]; then
 
     # Update job status to trained
     echo "[UPDATE] Updating job status to trained..."
-    response_update_job_status=$(curl -s -X POST "$UPDATE_JOB_STATUS" \
+    response_update_job_status=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$UPDATE_JOB_STATUS" \
     -H "Content-Type: application/json" \
-    -d "{\"jobId\": $job_id, \"jobStatus\": \"trained\"}")
+    -d "{\"jobId\": $job_id, \"jobStatus\": \"trained\"}" | unwrap)
         
     echo "[DEBUG] Update job status to trained response: '$response_update_job_status_trained'"
 else
     echo "[FAILED] Training failed with exit code: $training_exit_code"
 
     echo "[UPDATE] Updating job status to training-failed..."
-    response_update_job_status=$(curl -s -X POST "$UPDATE_JOB_STATUS" \
+    response_update_job_status=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$UPDATE_JOB_STATUS" \
     -H "Content-Type: application/json" \
-    -d "{\"jobId\": $job_id, \"jobStatus\": \"training-failed\"}")
+    -d "{\"jobId\": $job_id, \"jobStatus\": \"training-failed\"}" | unwrap)
 
     echo "[MODEL] Updating model training status to failed..."
-    UPDATE_MODEL_TRAINING_STATUS_FAILED="${GLOBAL_CLASSIFIER_RESQL}/update-training_status-failed"
-    response_update_model_status=$(curl -s -X POST "$UPDATE_MODEL_TRAINING_STATUS_FAILED" \
+    UPDATE_MODEL_TRAINING_STATUS_FAILED="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/db/update-training_status-failed"
+    response_update_model_status=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$UPDATE_MODEL_TRAINING_STATUS_FAILED" \
     -H "Content-Type: application/json" \
-    -d "{\"model_id\": $model_id}")
+    -d "{\"model_id\": $model_id}" | unwrap)
 
     echo "[DEBUG] Update model training status response: '$response_update_model_status'"
 
     echo "[PROGRESS] Updating progress session to show training failure..."
-    response_update_progress_failure=$(curl -s -X POST "$UPDATE_PROGRESS_SESSION_ENDPOINT" \
+    response_update_progress_failure=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$UPDATE_PROGRESS_SESSION_ENDPOINT" \
     -H "Content-Type: application/json" \
     -d "{
         \"sessionId\": $session_id,

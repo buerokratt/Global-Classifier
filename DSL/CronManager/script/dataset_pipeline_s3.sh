@@ -19,7 +19,7 @@ send_failure_status_update() {
     local response_body="$3"
     local failure_type="$4"  # "extraction_failure" or "generation_failure"
     
-    STATUS_UPDATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PUBLIC}/agencies/data/generation"
+    STATUS_UPDATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/agencies/data/generation"
     
     agencies_array="[]"
     
@@ -76,7 +76,7 @@ EOF
     log "Sending failure status update: $failure_message"
     log "Failure payload: $failure_payload"
     
-    failure_response=$(curl -s -X POST "$STATUS_UPDATE_URL" \
+    failure_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$STATUS_UPDATE_URL" \
         -H "Content-Type: application/json" \
         -d "$failure_payload")
         
@@ -94,7 +94,7 @@ mark_progress_failed() {
 }
 EOF
 )
-    progress_update_response=$(curl -s -X POST "$PROGRESS_UPDATE_URL" \
+    progress_update_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$PROGRESS_UPDATE_URL" \
         -H "Content-Type: application/json" \
         -d "$progress_update_payload")
     log "Progress status updated to failed: $progress_update_response"
@@ -108,8 +108,8 @@ cleanup_run_files() {
 }
 
 echo "Started Shell Script for S3 DataSet Processing"
-PROGRESS_CREATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PUBLIC}/datasets/progress/create"
-PROGRESS_UPDATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PUBLIC}/datasets/progress/update"
+PROGRESS_CREATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/datasets/progress/create"
+PROGRESS_UPDATE_URL="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/datasets/progress/update"
 # Send progress session creation request
 progress_payload=$(cat <<EOF
 {
@@ -120,7 +120,7 @@ progress_payload=$(cat <<EOF
 EOF
 )
 
-progress_response=$(curl -s -X POST "$PROGRESS_CREATE_URL" \
+progress_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$PROGRESS_CREATE_URL" \
   -H "Content-Type: application/json" \
   -d "$progress_payload")
 echo "Progress session creation response: $progress_response"
@@ -191,7 +191,7 @@ progress_update_payload=$(cat <<EOF
 EOF
 )
 
-progress_update_response=$(curl -s -X POST "$PROGRESS_UPDATE_URL" \
+progress_update_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$PROGRESS_UPDATE_URL" \
   -H "Content-Type: application/json" \
   -d "$progress_update_payload")
 echo "Progress session update response: $progress_update_response"
@@ -272,7 +272,7 @@ if [ "$exit_code" -eq 0 ] && [ -f "$temp_response" ]; then
 EOF
 )
 
-        progress_update_response=$(curl -s -X POST "$PROGRESS_UPDATE_URL" \
+        progress_update_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$PROGRESS_UPDATE_URL" \
         -H "Content-Type: application/json" \
         -d "$progress_update_payload")
         echo "Progress session update response: $progress_update_response"
@@ -367,7 +367,7 @@ EOF
 EOF
 )
 
-            progress_update_response=$(curl -s -X POST "$PROGRESS_UPDATE_URL" \
+            progress_update_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$PROGRESS_UPDATE_URL" \
             -H "Content-Type: application/json" \
             -d "$progress_update_payload")
             echo "Progress session update response: $progress_update_response"
@@ -391,7 +391,7 @@ EOF
 EOF
 )
 
-            progress_update_response=$(curl -s -X POST "$PROGRESS_UPDATE_URL" \
+            progress_update_response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$PROGRESS_UPDATE_URL" \
             -H "Content-Type: application/json" \
             -d "$progress_update_payload")
             log "Progress status updated to failed: $progress_update_response"
