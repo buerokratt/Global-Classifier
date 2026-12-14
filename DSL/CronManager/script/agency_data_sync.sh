@@ -3,7 +3,7 @@ source /app/scripts/load_constants.sh
 
 # DEFINING ENDPOINTS
 
-SYNC_CLIENT_DATA_ENDPOINT="${GLOBAL_CLASSIFIER_RUUTER_PUBLIC}/agencies/data/start-generation"
+SYNC_CLIENT_DATA_ENDPOINT="${GLOBAL_CLASSIFIER_RUUTER_PRIVATE}/internal/agencies/data/start-generation"
 
 # Construct payload to update training status using cat
 payload=$(cat <<EOF
@@ -12,7 +12,7 @@ EOF
 )
 
 echo "SENDING REQUEST TO SYNC_CLIENT_DATA_ENDPOINT"
-response=$(curl -s -X POST "$SYNC_CLIENT_DATA_ENDPOINT" \
+response=$(curl -s -H "x-ruuter-service-key: ${CRONMANAGER_SERVICE_KEY:-}" -X POST "$SYNC_CLIENT_DATA_ENDPOINT" \
     -H "Content-Type: application/json" \
     -d "$payload")
 
