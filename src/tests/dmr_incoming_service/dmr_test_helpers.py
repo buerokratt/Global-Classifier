@@ -1,9 +1,32 @@
 """Fakes and builders for the dmr_incoming_service tests (unique name: tests share one sys.path)."""
 
 import copy
+import re
 import uuid
+from pathlib import Path
 
 from dmr_incoming_service.clients import ClassifyResult
+
+REPO_CONSTANTS = Path(__file__).resolve().parents[3] / "constants.ini"
+SERVICE_TOKEN_KEY = "GLOBAL_CLASSIFIER_DMR_SERVICE_TOKEN"
+# Long enough and with only the characters parse_service_token allows
+TEST_SERVICE_TOKEN = "test-service-token-0123456789abcdef"
+
+
+def constants_with(**values):
+    """The repo's constants.ini as text, with these keys set (None: key left out). The repo leaves
+    the service token empty and settings.py refuses to load without one, so the test token is
+    filled in unless the caller sets that key itself."""
+    values = {SERVICE_TOKEN_KEY: TEST_SERVICE_TOKEN, **values}
+    constants = REPO_CONSTANTS.read_text(encoding="utf-8")
+    for key, value in values.items():
+        constants = re.sub(rf"(?m)^{key}=.*\n?", "", constants)
+        if value is not None:
+            if not constants.endswith("\n"):
+                constants += "\n"
+            constants += f"{key}={value}\n"
+    return constants
+
 
 GC_ID = "d3b07384-d9a0-4c3f-a4e2-123456789abc"
 AGENCY_A = "a1e45678-12bc-4ef0-9876-def123456789"
@@ -70,24 +93,25 @@ def police_result():
     return ClassifyResult(ok=True, top=top, full=[[copy.deepcopy(top)]])
 
 
-class FakeResql:
+class FakeDb:
     """Records calls. Answers per query from `answers`: a list of rows, a callable or an exception."""
 
     def __init__(self):
         self.calls = []
         self.answers = {
-            "insert-dmr-incoming-message": [
-                {"messageId": "x", "responseMessageId": RESPONSE_ID}
-            ],
-            "update-dmr-incoming-message": [{"messageId": "x"}],
-            "update-dmr-response-status": [{"messageId": "x"}],
-            "get-agency": [{"agencyId": AGENCY_A}],
-            "update-stale-dmr-incoming-messages-failed": [],
-            "update-unanswered-dmr-incoming-messages": [],
-            "get-dmr-incoming-message": [],
+            "messages/insert": [{"messageId": "x", "responseMessageId": RESPONSE_ID}],
+            "messages/update": [{"messageId": "x"}],
+            "messages/response-status": [{"messageId": "x"}],
+            "agencies/get": [{"agencyId": AGENCY_A}],
+            "messages/stale": [],
+            "messages/unanswered": [],
+            "messages/get": [],
         }
 
     def call(self, query, params):
+        # Like the real Ruuter DSLs: their allowlist rejects a None field as missing
+        nones = [key for key, value in params.items() if value is None]
+        assert not nones, f"{query}: None for {nones}, send '' instead"
         self.calls.append((query, params))
         answer = self.answers.get(query, [])
         if isinstance(answer, Exception):

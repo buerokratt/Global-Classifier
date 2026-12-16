@@ -15,9 +15,9 @@ from starlette.concurrency import run_in_threadpool
 from dmr_incoming_service import settings
 from dmr_incoming_service.clients import (
     ClassifyClient,
+    DbClient,
+    DbError,
     DmrAgentClient,
-    ResqlClient,
-    ResqlError,
     new_session,
 )
 from dmr_incoming_service.process_pool import ProcessPool
@@ -32,9 +32,10 @@ logging.basicConfig(
 logger = logging.getLogger("dmr_incoming_service")
 
 processor = Processor(
-    resql=ResqlClient(
-        settings.RESQL_URL,
-        settings.RESQL_TIMEOUT,
+    db=DbClient(
+        settings.DB_URL,
+        settings.DB_TIMEOUT,
+        settings.SERVICE_TOKEN,
         new_session(settings.HTTP_POOL_MAXSIZE),
     ),
     classifier=ClassifyClient(
@@ -59,7 +60,7 @@ processor = Processor(
 
 def _warn_if_no_gc_agent_id() -> None:
     """An empty GC agent ID switches the loop guard off. Not fatal: the echo guard still rejects
-    the GC's own results, and the repo's constants.ini leaves it empty until staging."""
+    the GC's own results, and the repo's constants.ini leaves it empty."""
     if not settings.GC_AGENT_ID:
         logger.warning(
             "GLOBAL_CLASSIFIER_DMR_AGENT_ID is empty: the loop guard is off (messages from the "
@@ -75,7 +76,7 @@ def _warn_if_no_queue_wait_limit() -> None:
     if settings.MAX_QUEUE_WAIT_SECONDS is None:
         logger.warning(
             "DMR_STALE_AFTER_SECONDS (%ss) is not longer than a job may take to record its result "
-            "(%.0fs: 2 x DMR_RESQL_TIMEOUT + DMR_CLASSIFY_TIMEOUT): the queue-wait limit is off, "
+            "(%.0fs: 2 x DMR_DB_TIMEOUT + DMR_CLASSIFY_TIMEOUT): the queue-wait limit is off, "
             "and the sweeper may answer 'failed' for messages still being classified.",
             settings.STALE_AFTER_SECONDS,
             settings.RECORD_WITHIN_SECONDS,
@@ -153,7 +154,7 @@ def dmr_message_status(message_id: str):
     """The row for a message, without content. For tests and debugging; keep the port internal."""
     try:
         row = processor.get_status(message_id)
-    except ResqlError as error:
+    except DbError as error:
         return JSONResponse(status_code=503, content={"error": str(error)})
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not found"})
@@ -163,5 +164,5 @@ def dmr_message_status(message_id: str):
 @app.get("/health")
 async def health():
     # async: answers on the event loop, without waiting for a free thread. So it shows the process
-    # is up, not that acks are fast: a Resql outage that holds the ack threads still looks healthy.
+    # is up, not that acks are fast: a database outage that holds the ack threads still looks healthy.
     return {"status": "healthy", "service": "dmr-incoming-service"}
